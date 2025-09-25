@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import {connectWS} from './ws.js'
+
 export default function App() {
 
     const socket = useRef(null);
-    const [userName, setUserName] = useState('');
+    const timer = useRef(null);
+    const [username, setUserName] = useState('');
     const [showNamePopup, setShowNamePopup] = useState(true);
     const [inputName, setInputName] = useState('');
-    // const [typers, setTypers] = useState([]);
+    const [typers, setTypers] = useState([]);
 
     const [messages, setMessages] = useState([]);
     const [text, setText] = useState('');
@@ -18,8 +20,54 @@ export default function App() {
         socket.current.on("roomNotice",(username)=>{
             console.log(`${username} is joined the room`);
         })
+      
+
+      socket.current.on('chatMessage',(msg)=>{
+        console.log('msg',msg);
+        setMessages((prev)=>[...prev, msg]);
       })
+
+      socket.current.on('typing',(username)=>{
+        setTypers((prev)=>{
+            const isExist = prev.find((typer)=> typer === username);
+            if(!isExist){
+                return [...prev, username];
+            }
+
+            return prev;
+        })
+      })
+
+      socket.current.on('stopTyping',(username)=>{
+        setTypers((prev)=> prev.filter((typer)=> typer != username));
+      })
+
+      })
+
+
+      return ()=>{
+        socket.current.off('roomNotice');
+        socket.current.off('chatMessage');
+        socket.current.off('typing');
+        socket.current.off('stopTyping');
+      }
     },[])
+
+
+    useEffect(()=>{
+        if(text){
+            socket.current.emit('typing', username);
+            clearTimeout(timer.current);
+        }
+
+        timer.current = setTimeout(() => {
+            socket.current.emit('stopTyping', username);
+        }, 1000);
+
+        return ()=>{
+            clearTimeout(timer.current);
+        }
+    },[text, username])
 
     // FORMAT TIMESTAMP TO HH:MM FOR MESSAGES
     function formatTime(ts) {
@@ -36,6 +84,8 @@ export default function App() {
         if (!trimmed) return;
 
         // join room
+        socket.current.emit('joinRoom', trimmed);
+
         setUserName(trimmed);
         setShowNamePopup(false);
     }
@@ -48,11 +98,14 @@ export default function App() {
         // USER MESSAGE
         const msg = {
             id: Date.now(),
-            sender: userName,
+            sender: username,
             text: t,
             ts: Date.now(),
         };
         setMessages((m) => [...m, msg]);
+
+        //emit
+        socket.current.emit('chatMessage',msg);
 
         setText('');
     }
@@ -103,14 +156,21 @@ export default function App() {
                         </div>
                         <div className="flex-1">
                             <div className="text-sm font-medium text-[#303030]">
-                                Realtime group chat
-                            </div>
-                            
+                                Whatsapp university
+                            </div>   
                         </div>
+
+                        {
+                            typers.length ? (
+                                 <div className="text-xs text-gray-500">
+                                    {typers.join(', ')} is typing...
+                                </div>
+                            ) : ('')
+                        }
                         <div className="text-sm text-gray-500">
                             Signed in as{' '}
                             <span className="font-medium text-[#303030] capitalize">
-                                {userName}
+                                {username}
                             </span>
                         </div>
                     </div>
@@ -118,7 +178,7 @@ export default function App() {
                     {/* CHAT MESSAGE LIST */}
                     <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-zinc-100 flex flex-col">
                         {messages.map((m) => {
-                            const mine = m.sender === userName;
+                            const mine = m.sender === username;
                             return (
                                 <div
                                     key={m.id}

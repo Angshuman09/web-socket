@@ -28,10 +28,21 @@ io.on('connection', (socket) => {
   socket.on("joinRoom",async (username)=>{
     console.log(`${username} is joining the room`);
     await socket.join(ROOM);
-
     //broadcast
     socket.to(ROOM).emit('roomNotice', username);
-  })
+  });
+
+  socket.on('chatMessage',(msg)=>{
+    socket.to(ROOM).emit('chatMessage', msg);
+  });
+
+  socket.on('typing',(username)=>{
+    socket.to(ROOM).emit('typing', username);
+  });
+
+  socket.on('stopTyping', (username)=>{
+    socket.to(ROOM).emit('stopTyping', username);
+  });
 });
 
 server.listen(3000, () => {
